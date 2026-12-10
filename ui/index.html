@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>抓包工作台 · Network Bridge</title>
+  <link rel="stylesheet" href="/ui/style.css">
+  <script src="/ui/app.js" defer></script>
+</head>
+<body>
+  <main>
+    <header class="page-header">
+      <div><p class="eyebrow">NETWORK / LOCAL BRIDGE</p><h1>抓包工作台</h1><p class="subtitle">筛选请求，查看响应，整理本地缓存。</p></div>
+      <a class="api-link" href="/requests">查看 JSON API ↗</a>
+    </header>
+    <div class="overview" aria-label="抓包状态">
+      <span id="connection" class="connection">正在连接</span>
+      <span>已加载 <strong id="total">0</strong> 条</span>
+      <span>筛选后 <strong id="count">0</strong> 条</span>
+      <span id="updated">尚未刷新</span>
+    </div>
+    <section class="filters card" aria-label="筛选请求">
+      <div class="filter-fields">
+        <label class="search-field">URL 关键字<input id="keyword" type="search" placeholder="输入域名或路径，例如 /api/search" autocomplete="off"></label>
+        <label>标签页<select id="tab"><option value="">全部标签页</option></select></label>
+        <label>请求方法<select id="method"><option value="">全部方法</option></select></label>
+        <label>响应状态<select id="status-filter"><option value="">全部状态</option><option value="1">1xx</option><option value="2">2xx 成功</option><option value="3">3xx 重定向</option><option value="4">4xx 客户端错误</option><option value="5">5xx 服务端错误</option><option value="0">0 未取得状态</option></select></label>
+      </div>
+      <fieldset id="types"><legend>显示的资源类型</legend></fieldset>
+      <div class="presets"><button id="all-types" type="button">全部类型</button><button id="api-only" type="button">仅 Fetch / XHR</button><button id="web-api" type="button">JS / HTML / Fetch / XHR</button><button id="reset" type="button">重置筛选</button></div>
+      <p class="hint">这里筛选已抓到的记录。要调整实际保留的类型，请点击浏览器工具栏中的扩展图标。</p>
+    </section>
+    <div class="toolbar">
+      <div class="refresh-controls"><button id="refresh" class="primary" type="button">刷新记录</button><label>自动刷新<select id="interval"><option value="0">关闭</option><option value="2">每 2 秒</option><option value="5">每 5 秒</option><option value="10">每 10 秒</option></select></label></div>
+      <div class="delete-controls"><button id="delete-selected" type="button" disabled>清除勾选项（0）</button><button id="delete-filtered" type="button" disabled>清除筛选结果（0）</button><button id="delete-all" class="danger" type="button" disabled>清空全部缓存</button></div>
+    </div>
+    <p id="message" class="message" role="status" aria-live="polite">正在读取本地服务…</p>
+    <div class="workspace">
+      <section class="card requests" aria-label="请求列表">
+        <div class="section-heading"><h2>请求列表</h2><span>点击 URL 查看详情</span></div>
+        <div class="table-scroll"><table><thead><tr><th class="check-column"><input id="select-all" type="checkbox" aria-label="勾选当前筛选结果"></th><th>方法</th><th>状态</th><th>类型</th><th>请求 URL</th><th>标签页</th></tr></thead><tbody id="rows"></tbody></table></div>
+        <div id="empty" class="empty" hidden><strong>没有匹配的请求</strong><p>试试重置筛选。若已加载数量为 0，请确认服务与扩展正常，目标页面的 DevTools 保持打开，并在目标页面发起请求。</p></div>
+      </section>
+      <section class="card details" aria-label="请求详情">
+        <div class="section-heading"><h2>请求与响应</h2><span id="detail-state">未选择</span></div>
+        <p id="detail-placeholder" class="detail-placeholder">从左侧选择一条请求，查看请求头、请求正文、响应头与响应正文。</p>
+        <div id="detail" hidden>
+          <p id="detail-url" class="detail-url"></p><p id="detail-meta" class="hint"></p>
+          <details open><summary>请求头</summary><pre id="request-headers"></pre></details>
+          <details open><summary>请求正文</summary><pre id="request-body"></pre></details>
+          <details><summary>响应头</summary><pre id="response-headers"></pre></details>
+          <details open><summary>响应正文 <span id="body-encoding"></span></summary><pre id="response-body"></pre></details>
+        </div>
+      </section>
+    </div>
+    <footer>记录仅存于本机内存。清理保留抓包会话，进行中和后续请求仍可进入缓存；浏览器原生 Network 面板不受影响。</footer>
+  </main>
+</body>
+</html>

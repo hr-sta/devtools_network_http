@@ -1,0 +1,10 @@
+{
+  "manifest_version": 3,
+  "name": "Network 本地接口",
+  "version": "1.1.0",
+  "description": "将 DevTools 已记录的请求和响应同步至本地 HTTP 服务",
+  "devtools_page": "devtools.html",
+  "permissions": ["storage"],
+  "action": {"default_title": "选择抓包类型", "default_popup": "popup.html"},
+  "host_permissions": ["http://127.0.0.1/*"]
+}

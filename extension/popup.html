@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <title>保留的资源类型</title>
+  <style>
+    body { width: 280px; margin: 16px; font: 14px system-ui; }
+    fieldset { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    label { display: flex; align-items: center; gap: 6px; }
+    button { margin: 12px 8px 0 0; padding: 6px 12px; }
+    p { line-height: 1.5; }
+  </style>
+</head>
+<body>
+  <fieldset id="types" disabled><legend>选择接口中保留的类型</legend></fieldset>
+  <button id="api-only" disabled>仅 Fetch/XHR</button>
+  <button id="web-api" disabled>JS / HTML / Fetch / XHR</button>
+  <button id="all" disabled>全部</button>
+  <p id="status" role="status">正在读取配置…</p>
+  <p>自动保存，适用于所有已打开的 DevTools；取消勾选会移除对应类型的本地缓存。</p>
+  <script src="resource_types.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
