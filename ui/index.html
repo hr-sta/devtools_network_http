@@ -46,6 +46,16 @@
         <p id="detail-placeholder" class="detail-placeholder">从左侧选择一条请求，查看请求头、请求正文、响应头与响应正文。</p>
         <div id="detail" hidden>
           <p id="detail-url" class="detail-url"></p><p id="detail-meta" class="hint"></p>
+          <fieldset id="debugger-controls" disabled>
+            <legend>JS 调试</legend>
+            <label>Fetch / XHR URL 关键字<input id="breakpoint-url" type="text" maxlength="4096" placeholder="例如 /api/search"></label>
+            <button id="set-breakpoint" type="button">设置请求断点</button>
+            <button id="clear-breakpoint" type="button">移除请求断点</button>
+            <label>源码行号<input id="source-line" type="number" min="1" max="10000000" value="1"></label>
+            <button id="open-source" type="button">在 Sources 打开此 JS</button>
+          </fieldset>
+          <p id="debugger-status" class="hint" role="status" aria-live="polite">调试状态未读取。</p>
+          <p class="hint">请求断点在下次匹配的 Fetch/XHR 发出前暂停。切到目标页 Sources 查看调用栈和变量；点击继续后才会发送请求。源码打开后可点击行号设置关键位置断点。</p>
           <details open><summary>请求头</summary><pre id="request-headers"></pre></details>
           <details open><summary>请求正文</summary><pre id="request-body"></pre></details>
           <details><summary>响应头</summary><pre id="response-headers"></pre></details>

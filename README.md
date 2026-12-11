@@ -9,6 +9,7 @@
 - 读取当前 Network 面板已有的记录，并同步之后完成的请求。
 - 提供请求 URL、方法、请求头、请求体、响应状态、响应头和响应正文。
 - 内置管理页面，支持标签页、URL、资源类型、方法、状态组合筛选，以及详情查看、勾选清除、筛选清除和全部清空。
+- 请求详情支持设置 Fetch/XHR URL 断点，在发送请求前暂停 JS；JS 资源可跳到 Sources 指定行设置行断点。
 - 可在扩展图标中勾选保留的资源类型，默认排除 Img 和 CSS；支持“仅 Fetch/XHR”和“全部”。
 - 关闭 DevTools 后自动清理该会话；关闭通知丢失时，30 秒无心跳后清理。
 - Python 服务仅使用标准库；不需要 Node.js、数据库或额外 Python 包。
@@ -63,6 +64,18 @@ python3 server.py --port 9000
 
 页面与 API 使用相同端口。更新后重启 Python 服务即可使用页面；页面文件 `ui/` 须与 `server.py` 一起保留。
 
+### 在关键位置暂停 JS
+
+1. 更新后重启 Python 服务，在扩展管理页重新加载扩展，并关闭再重新打开目标网页的 DevTools，使新版扩展脚本生效。
+2. 在本地管理页面点击一条请求，在详情的 **JS 调试** 中填写 URL 关键字（例如 `/api/search`），点击 **设置请求断点**。初始值为该请求的完整 URL；动态参数变化时建议改为稳定的路径片段。
+3. 等待状态显示“操作已完成”，在目标网页重新触发操作。匹配的 Fetch/XHR 会在发送前执行 `debugger` 暂停；切到目标网页 DevTools 的 **Sources**，在 Call Stack 中选择业务代码栈帧，查看 Scope、变量或单步执行。暂停时 Network 可能还没有这条请求，点击继续后才会发送。
+4. 如需在加密、签名或参数构造的具体代码行暂停，先筛选 JS 并选择文件，输入行号，点击 **在 Sources 打开此 JS**，再点击 Sources 的行号设置原生行断点。行号从 1 开始，按原始文件计数；文件必须仍被目标页加载，格式化或 source map 后可在 Sources 中重新定位。
+5. 点击 **移除请求断点** 停止按 URL 暂停。每个 DevTools 会话同时保留一个 URL 关键字，设置新值会替换旧值；请求缓存清理不改变断点。
+
+请求断点通过 `chrome.devtools.inspectedWindow.eval` 在目标页主框架包装 `window.fetch` 和 `XMLHttpRequest.prototype.open/send`，无需 `debugger` 扩展权限，不修改服务器上的 JS 文件。已完成的请求无法补暂停。DevTools 必须启用断点；若暂停在包装代码中，选择下面的业务调用栈帧，或先停用 Sources 中自动忽略匿名脚本的设置。
+
+边界：只覆盖安装钩子之后、通过当前主框架这些函数发出的调用；不覆盖 iframe、Worker、`sendBeacon`、页面预先缓存的原始函数或自定义 URL 对象。页面导航后尝试重新安装，但可能错过启动阶段请求；需要启动即暂停时请使用 Sources 原生断点。包装函数身份会改变；页面替换这些函数后需要重新打开 DevTools 并设置断点。关闭 DevTools 时会尝试恢复原函数；若关闭通知未执行，刷新目标页可清理残留钩子。浏览器挂起导致会话过期时，下次成功心跳也会移除请求断点。原生 Sources 行断点由浏览器管理，不受这里的“移除请求断点”控制。
+
 ### 4. 通过接口查询记录
 
 浏览器打开 `http://127.0.0.1:8765/requests`，或使用命令行：
@@ -94,8 +107,12 @@ curl -X DELETE 'http://127.0.0.1:8765/requests?tab_id=17'
 | `GET` | `/requests?type=fetch,xhr` | 只查询所列资源类型；可与 `url`、`tab_id` 组合 |
 | `GET` | `/requests?type=js,html,fetch,xhr` | 查询 JS、HTML 和接口请求；`js/html` 分别对应 `script/document` |
 | `GET` | `/requests/{id}` | 读取一条记录 |
+| `POST` | `/debugger` | 向记录所属的 DevTools 会话提交固定调试操作 |
+| `GET` | `/debugger?session_id=会话ID` | 查询命令确认结果及当前 URL 断点 |
 | `DELETE` | `/requests` | 清空全部标签页的服务缓存，无需 `tab_id` |
 | `DELETE` | `/requests?tab_id=17` | 手动清理指定标签页记录 |
+
+调试命令 JSON 示例：`{"session_id":"记录中的 session_id","action":"set-breakpoint","url":"/api/search"}`。`action` 只接受 `set-breakpoint`、`clear-breakpoint`、`open-source`；打开源码需 `url` 为 HTTP(S) 地址，可传 `line`（默认 1）。返回 202 表示已排队；扩展在心跳中执行并确认，GET 查询的 `result.error` 为 `null` 才表示成功。上一条命令未确认时返回 409，关闭或过期会话返回 410。服务不接受任意 JS 表达式。
 
 清空全部缓存返回如 `{"deleted": 12, "tab_id": null}`；按标签页清理则返回对应的整数 `tab_id`。删除接口仅支持可选的单个整数 `tab_id`，空值、重复值或其他参数返回 400。清理保留抓包会话，进行中和后续请求仍可进入缓存；不会清空浏览器原生 Network 面板。
 
@@ -139,6 +156,7 @@ ui/style.css                           管理页面样式
 extension/manifest.json                Chromium 扩展清单
 extension/devtools.html                DevTools 扩展页面
 extension/devtools.js                  读取 HAR 并上报到本地服务
+extension/debugger.js                  请求断点钩子和 Sources 跳转
 extension/resource_types.js            类型分类与默认选择
 extension/popup.html                   类型选择面板
 extension/popup.js                     保存勾选设置
@@ -146,6 +164,6 @@ skills/devtools-network-http/SKILL.md  给 AI 助手的接口使用说明
 README.md                              项目简介与使用文档
 ```
 
-本发布目录不包含测试、回滚脚本或开发过程记录。发布前请为项目选择并添加合适的开源许可证；当前版本未声明许可证。
+调试验证脚本、现场证据和分析样本仅保存在开发者本机的项目外目录，不随项目发布或提交。发布前请为项目选择并添加合适的开源许可证；当前版本未声明许可证。
 
 升级此版本后，请停止旧 Python 服务并重新启动，在扩展管理页重新加载扩展，再重新打开目标网页的 DevTools。新版扩展与服务通过 `/sessions` 管理心跳，需一同升级。

@@ -52,13 +52,19 @@ async function flush() {
             method: "POST",
             headers: {"Content-Type": "application/json"},
             body: JSON.stringify({session_id, tab_id: chrome.devtools.inspectedWindow.tabId,
-                types: Array.from(selected_types)}),
+                types: Array.from(selected_types), debugger_result}),
             signal: AbortSignal.any([controller.signal, AbortSignal.timeout(5000)])
         });
         if (!response.ok) throw new Error(`会话更新失败：HTTP ${response.status}`);
         const session = await response.json();
         if (closed) return;
-        if (session.reset) sync_har(true);
+        if (session.reset) {
+            breakpoint_url = "";
+            debugger_result = null;
+            evaluate_breakpoint("");
+            sync_har(true);
+        }
+        run_debugger_command(session.debugger_command);
         for (const [id, item] of pending) {
             if (closed) return;
             if (!selected_types.has(item.resource_type)) {
@@ -127,6 +133,11 @@ async function start_capture() {
         sync_har(true);
     });
     network.onRequestFinished.addListener(entry => void collect(entry));
+    network.onNavigated.addListener(() => {
+        if (breakpoint_url) evaluate_breakpoint(breakpoint_url, error => {
+            if (error && debugger_result) debugger_result = {...debugger_result, error};
+        });
+    });
     sync_har();
     void flush();
     const timer = setInterval(flush, 2000);
@@ -135,6 +146,7 @@ async function start_capture() {
         clearInterval(timer);
         pending.clear();
         controller.abort();
+        evaluate_breakpoint("");
         fetch(`${base_url}/sessions/${session_id}`, {method: "DELETE", keepalive: true}).catch(() => {});
     });
     if (status) status.textContent = "正在同步；点击扩展图标选择保留的资源类型。";

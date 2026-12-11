@@ -5,7 +5,8 @@ for (const id of ["connection", "total", "count", "updated", "keyword", "tab", "
     "types", "all-types", "api-only", "web-api", "reset", "refresh", "interval", "delete-selected",
     "delete-filtered", "delete-all", "message", "select-all", "rows", "empty", "detail-state",
     "detail-placeholder", "detail", "detail-url", "detail-meta", "request-headers", "request-body",
-    "response-headers", "response-body", "body-encoding"]) elements[id] = document.getElementById(id);
+    "response-headers", "response-body", "body-encoding", "debugger-controls", "breakpoint-url",
+    "source-line", "set-breakpoint", "clear-breakpoint", "open-source", "debugger-status"]) elements[id] = document.getElementById(id);
 let records = [];
 let visible = [];
 let checked = new Set();
@@ -14,6 +15,8 @@ let detail_version = 0;
 let busy = false;
 let connected = false;
 let timer;
+let debug_item = null;
+let debug_pending = false;
 
 // 调用同源接口；path 和 options 为请求参数；返回 JSON，非成功状态抛出错误。
 async function api(path, options = {}) {
@@ -132,6 +135,8 @@ async function refresh() {
 
 // 清空详情及尚未完成的详情请求；无参数；无返回值。
 function clear_detail() {
+    debug_item = null;
+    elements["debugger-controls"].disabled = true;
     active_id = null;
     detail_version++;
     elements.detail.hidden = true;
@@ -169,10 +174,64 @@ async function show_detail(id) {
         elements["detail-placeholder"].hidden = true;
         elements.detail.hidden = false;
         elements["detail-state"].textContent = "完整详情";
+        debug_item = item;
+        elements["breakpoint-url"].value = item.entry.request.url;
+        elements["source-line"].value = "1";
+        elements["open-source"].disabled = item.resource_type !== "script";
+        void refresh_debugger();
     } catch (error) {
         if (version !== detail_version) return;
         elements["detail-state"].textContent = "读取失败";
         elements["detail-placeholder"].textContent = `读取失败：${error.message}。记录可能已清理或过期，请刷新列表。`;
+    }
+}
+
+// 状态独立于请求列表刷新；仅在选中详情时轮询。
+async function refresh_debugger() {
+    const item = debug_item;
+    if (!item || debug_pending) return;
+    try {
+        const state = await api(`/debugger?session_id=${encodeURIComponent(item.session_id)}`);
+        if (debug_item !== item || debug_pending) return;
+        const pending = state.command && state.result === null;
+        elements["debugger-controls"].disabled = Boolean(pending);
+        const active = state.breakpoint_url ? `请求断点：${state.breakpoint_url}。` : "未设置请求断点。";
+        elements["debugger-status"].textContent = pending ? "等待目标页 DevTools 执行（通常约 2 秒）；请保持 DevTools 打开。"
+            : state.result?.error ? `调试操作失败：${state.result.error}。${active}`
+            : `${state.command ? "操作已完成。" : ""}${active}`;
+    } catch (error) {
+        if (debug_item !== item) return;
+        elements["debugger-controls"].disabled = true;
+        elements["debugger-status"].textContent = `调试不可用：${error.message}`;
+    }
+}
+
+async function send_debugger(action) {
+    const item = debug_item;
+    if (!item || debug_pending) return;
+    const line = Number(elements["source-line"].value);
+    const url = action === "set-breakpoint" ? elements["breakpoint-url"].value
+        : action === "open-source" ? item.entry.request.url : "";
+    if (action === "set-breakpoint" && !url.trim()) {
+        elements["debugger-status"].textContent = "请输入 URL 关键字。";
+        return;
+    }
+    if (action === "open-source" && (!Number.isInteger(line) || line < 1 || line > 10000000)) {
+        elements["debugger-status"].textContent = "请输入 1 至 10000000 的整数行号。";
+        return;
+    }
+    debug_pending = true;
+    elements["debugger-controls"].disabled = true;
+    try {
+        await api("/debugger", {method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify({session_id: item.session_id, action, url, line: action === "open-source" ? line : 1})});
+        if (debug_item === item) elements["debugger-status"].textContent = "命令已发送，等待目标页 DevTools 确认…";
+    } catch (error) {
+        if (debug_item === item) elements["debugger-status"].textContent = `调试操作失败：${error.message}`;
+    } finally {
+        debug_pending = false;
+        // 错误消息保留到下一次状态轮询，按钮立即恢复。
+        if (debug_item === item) elements["debugger-controls"].disabled = false;
     }
 }
 
@@ -238,3 +297,7 @@ elements.interval.addEventListener("change", () => {
     if (seconds) timer = setInterval(() => { if (!document.hidden) void refresh(); }, seconds * 1000);
 });
 void refresh();
+for (const action of ["set-breakpoint", "clear-breakpoint", "open-source"]) {
+    elements[action].addEventListener("click", () => void send_debugger(action));
+}
+setInterval(() => { if (!document.hidden) void refresh_debugger(); }, 2000);

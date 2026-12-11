@@ -20,6 +20,10 @@ h1 { margin: 0; font-size: 30px; letter-spacing: -1px; }
 label { display: flex; flex-direction: column; gap: 8px; color: #526078; font-size: 12px; }
 input, select, button { font: inherit; }
 input[type="search"], select { width: 100%; height: 36px; border: 1px solid #d9e0e9; border-radius: 6px; background: white; padding: 0 10px; color: #223047; }
+#debugger-controls { align-items: end; }
+#debugger-controls label { background: none; border: 0; padding: 0; flex-direction: column; align-items: start; }
+#debugger-controls input { height: 36px; border: 1px solid #d9e0e9; border-radius: 6px; padding: 0 10px; max-width: 100%; }
+#source-line { width: 100px; }
 input[type="checkbox"] { accent-color: #2563eb; width: 15px; height: 15px; cursor: pointer; }
 button { cursor: pointer; border: 1px solid #d9e0e9; border-radius: 6px; background: white; color: #34425b; padding: 8px 12px; }
 button:hover { background: #f1f5f9; }

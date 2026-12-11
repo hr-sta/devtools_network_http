@@ -1,6 +1,7 @@
 import argparse
 import json
 import re
+import secrets
 import threading
 import time
 from collections import OrderedDict
@@ -133,6 +134,12 @@ class NetworkHandler(BaseHTTPRequestHandler):
                 data = {"count": len(items), "items": items}
             elif route.path.startswith("/requests/"):
                 data = self.server.records.get(unquote(route.path[len("/requests/"):]))
+            elif route.path == "/debugger":
+                session = self.server.sessions.get(query.get("session_id", [""])[0])
+                if not session or session.get("closed"):
+                    self._reply(410, {"error": "调试会话已关闭或过期"})
+                    return
+                data = session.get("debugger", {"command": None, "result": None, "breakpoint_url": ""})
             else:
                 data = None
         self._reply(200 if data is not None else 404, data if data is not None else {"error": "未找到"})
@@ -142,7 +149,7 @@ class NetworkHandler(BaseHTTPRequestHandler):
         if not self._allowed():
             self._reply(403, {"error": "不允许的 Host 或 Origin"})
             return
-        if self.path not in ("/requests", "/sessions", "/requests/delete"):
+        if self.path not in ("/requests", "/sessions", "/requests/delete", "/debugger"):
             self._reply(404, {"error": "未找到"})
             return
         if self.headers.get_content_type() != "application/json":
@@ -157,6 +164,36 @@ class NetworkHandler(BaseHTTPRequestHandler):
             item = json.loads(self.rfile.read(size))
             if not isinstance(item, dict):
                 raise ValueError("JSON 必须是对象")
+            if self.path == "/debugger":
+                session_id = item.get("session_id")
+                action = item.get("action")
+                url = item.get("url", "")
+                line = item.get("line", 1)
+                if (not isinstance(session_id, str) or not 0 < len(session_id) <= 128
+                        or action not in ("set-breakpoint", "clear-breakpoint", "open-source")
+                        or set(item) - {"session_id", "action", "url", "line"}
+                        or not isinstance(url, str) or len(url) > 4096
+                        or type(line) is not int or not 1 <= line <= 10000000):
+                    raise ValueError("无效调试命令：需要有效会话、操作、URL（最多 4096 字符）和正整数行号")
+                if action == "set-breakpoint" and not url.strip():
+                    raise ValueError("断点 URL 关键字不能为空")
+                if action == "open-source" and urlsplit(url).scheme not in ("http", "https"):
+                    raise ValueError("源码 URL 必须使用 http 或 https")
+                with self.server.lock:
+                    self.server.expire_sessions()
+                    session = self.server.sessions.get(session_id)
+                    if not session or session.get("closed"):
+                        self._reply(410, {"error": "调试会话已关闭或过期"})
+                        return
+                    state = session.setdefault("debugger", {"command": None, "result": None, "breakpoint_url": ""})
+                    if state["command"] and state["result"] is None:
+                        self._reply(409, {"error": "上一条调试命令尚未完成，请保持 DevTools 打开并等待"})
+                        return
+                    state["command"] = {"id": secrets.token_hex(16), "action": action, "url": url, "line": line}
+                    state["result"] = None
+                    data = dict(state)
+                self._reply(202, data)
+                return
             if self.path == "/requests/delete":
                 ids = item.get("ids")
                 if (set(item) != {"ids"} or not isinstance(ids, list) or not 0 < len(ids) <= MAX_RECORDS
@@ -178,20 +215,39 @@ class NetworkHandler(BaseHTTPRequestHandler):
                 types = item.get("types")
                 if not isinstance(types, list) or any(not isinstance(value, str) or value not in RESOURCE_TYPES for value in types):
                     raise ValueError("types 必须为有效资源类型组成的数组")
+                result = item.get("debugger_result")
+                if result is not None and (not isinstance(result, dict)
+                        or set(result) != {"id", "error"}
+                        or not isinstance(result["id"], str) or len(result["id"]) > 128
+                        or (result["error"] is not None and
+                            (not isinstance(result["error"], str) or len(result["error"]) > 4096))):
+                    raise ValueError("无效的调试结果")
                 with self.server.lock:
                     self.server.expire_sessions()
                     previous = self.server.sessions.get(session_id)
                     if previous and (previous.get("closed") or previous["tab_id"] != item["tab_id"]):
                         self._reply(410, {"error": "会话已关闭或标签页不匹配"})
                         return
-                    self.server.sessions[session_id] = {
+                    session = previous if previous is not None else {}
+                    session.update({
                         "tab_id": item["tab_id"], "types": types,
-                        "expires": time.monotonic() + SESSION_TTL}
+                        "expires": time.monotonic() + SESSION_TTL})
+                    self.server.sessions[session_id] = session
+                    state = session.get("debugger")
+                    if state and result and result["id"] == state["command"]["id"]:
+                        state["result"] = result
+                        if result["error"] is None:
+                            if state["command"]["action"] == "set-breakpoint":
+                                state["breakpoint_url"] = state["command"]["url"]
+                            elif state["command"]["action"] == "clear-breakpoint":
+                                state["breakpoint_url"] = ""
+                    command = state["command"] if state and state["result"] is None else None
                     for key in list(self.server.records):
                         record = self.server.records[key]
                         if record["session_id"] == session_id and record["resource_type"] not in types:
                             del self.server.records[key]
-                self._reply(200, {"reset": previous is None, "ttl": SESSION_TTL})
+                self._reply(200, {"reset": previous is None, "ttl": SESSION_TTL,
+                                  "debugger_command": command})
                 return
             valid = (isinstance(item, dict) and isinstance(item.get("id"), str)
                      and 0 < len(item["id"]) <= 128 and type(item.get("tab_id")) is int
