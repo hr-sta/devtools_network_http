@@ -165,6 +165,7 @@ async function show_detail(id) {
         if (version !== detail_version) return;
         elements["detail-url"].textContent = item.entry.request.url;
         elements["detail-meta"].textContent = `${item.entry.request.method || ""} · 状态 ${item.entry.response.status ?? "未知"} · ${types[item.resource_type] || item.resource_type} · 标签页 ${item.tab_id}`;
+        if (item.source === "page-resource") elements["detail-meta"].textContent += " · 页面资源补读（无 HTTP 头部和状态）";
         elements["request-headers"].textContent = format(item.entry.request.headers);
         elements["request-body"].textContent = format(item.entry.request.postData);
         elements["response-headers"].textContent = format(item.entry.response.headers);

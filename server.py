@@ -39,7 +39,8 @@ class NetworkServer(ThreadingHTTPServer):
         for key in expired:
             del self.sessions[key]
         for key in list(self.records):
-            if self.records[key]["session_id"] not in self.sessions:
+            if (self.records[key]["session_id"] not in self.sessions
+                    and self.records[key].get("clear_on_close", True)):
                 del self.records[key]
 
 
@@ -212,6 +213,9 @@ class NetworkHandler(BaseHTTPRequestHandler):
                     or type(item.get("tab_id")) is not int):
                 raise ValueError("缺少有效的 session_id 或 tab_id")
             if self.path == "/sessions":
+                clear_on_close = item.get("clear_on_close", True)
+                if type(clear_on_close) is not bool:
+                    raise ValueError("clear_on_close 必须是布尔值")
                 types = item.get("types")
                 if not isinstance(types, list) or any(not isinstance(value, str) or value not in RESOURCE_TYPES for value in types):
                     raise ValueError("types 必须为有效资源类型组成的数组")
@@ -231,6 +235,7 @@ class NetworkHandler(BaseHTTPRequestHandler):
                     session = previous if previous is not None else {}
                     session.update({
                         "tab_id": item["tab_id"], "types": types,
+                        "clear_on_close": clear_on_close,
                         "expires": time.monotonic() + SESSION_TTL})
                     self.server.sessions[session_id] = session
                     state = session.get("debugger")
@@ -244,8 +249,13 @@ class NetworkHandler(BaseHTTPRequestHandler):
                     command = state["command"] if state and state["result"] is None else None
                     for key in list(self.server.records):
                         record = self.server.records[key]
-                        if record["session_id"] == session_id and record["resource_type"] not in types:
-                            del self.server.records[key]
+                        if record["session_id"] == session_id:
+                            if clear_on_close:
+                                record.pop("clear_on_close", None)
+                            else:
+                                record["clear_on_close"] = False
+                            if record["resource_type"] not in types:
+                                del self.server.records[key]
                 self._reply(200, {"reset": previous is None, "ttl": SESSION_TTL,
                                   "debugger_command": command})
                 return
@@ -276,6 +286,10 @@ class NetworkHandler(BaseHTTPRequestHandler):
             if existing and existing["session_id"] != session_id:
                 self._reply(409, {"error": "记录 ID 已被其他会话使用"})
                 return
+            if session.get("clear_on_close", True):
+                item.pop("clear_on_close", None)
+            else:
+                item["clear_on_close"] = False
             self.server.records[item["id"]] = item
             if len(self.server.records) > MAX_RECORDS:
                 self.server.records.popitem(last=False)
@@ -298,7 +312,8 @@ class NetworkHandler(BaseHTTPRequestHandler):
                 else:
                     self.server.sessions[session_id] = {
                         "closed": True, "expires": time.monotonic() + SESSION_TTL}
-                ids = [key for key, item in self.server.records.items() if item["session_id"] == session_id]
+                ids = [key for key, item in self.server.records.items()
+                       if item["session_id"] == session_id and item.get("clear_on_close", True)]
                 for key in ids:
                     del self.server.records[key]
             self._reply(200, {"deleted": len(ids)})

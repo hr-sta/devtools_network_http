@@ -3,6 +3,7 @@ const status = document.getElementById("status");
 const api_only = document.getElementById("api-only");
 const web_api = document.getElementById("web-api");
 const all = document.getElementById("all");
+const clear_on_close = document.getElementById("clear-on-close");
 
 // 更新勾选；types 为类型列表；无返回值。
 function set_types(types) {
@@ -30,8 +31,22 @@ async function initialize() {
         label.append(input, document.createTextNode(name));
         fieldset.append(label);
     }
-    const settings = await chrome.storage.local.get("resource_types");
+    const settings = await chrome.storage.local.get(["resource_types", "clear_on_close"]);
     set_types(normalize_types(settings.resource_types));
+    clear_on_close.checked = settings.clear_on_close !== false;
+    clear_on_close.disabled = false;
+    clear_on_close.addEventListener("change", async () => {
+        clear_on_close.disabled = true;
+        try {
+            await chrome.storage.local.set({clear_on_close: clear_on_close.checked});
+            status.textContent = "已保存；关闭清理设置将在下次心跳（约 2 秒）生效。";
+        } catch (error) {
+            clear_on_close.checked = !clear_on_close.checked;
+            status.textContent = `保存失败：${error.message}`;
+        } finally {
+            clear_on_close.disabled = false;
+        }
+    });
     fieldset.disabled = false;
     api_only.disabled = false;
     web_api.disabled = false;

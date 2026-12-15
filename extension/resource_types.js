@@ -12,6 +12,7 @@ function normalize_types(value) {
 // 判断资源类型；entry 为 HAR 记录；返回类型名称，缺少 _resourceType 时按 MIME 兜底。
 function get_resource_type(entry) {
     const type = String(entry._resourceType || "").toLowerCase();
+    if (/^wss?:/i.test(entry.request?.url || "")) return "websocket";
     if (Object.hasOwn(resource_types, type)) return type;
     const mime = String(entry.response?.content?.mimeType || "").toLowerCase().split(";")[0].trim();
     if (mime.startsWith("image/")) return "image";

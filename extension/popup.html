@@ -16,6 +16,8 @@
   <button id="api-only" disabled>仅 Fetch/XHR</button>
   <button id="web-api" disabled>JS / HTML / Fetch / XHR</button>
   <button id="all" disabled>全部</button>
+  <p><label><input id="clear-on-close" type="checkbox" checked disabled>关闭 DevTools 后清除本会话抓包</label></p>
+  <p>取消勾选后，关闭面板或心跳过期仍保留已有记录，直到手动清理、容量淘汰或服务重启。</p>
   <p id="status" role="status">正在读取配置…</p>
   <p>自动保存，适用于所有已打开的 DevTools；取消勾选会移除对应类型的本地缓存。</p>
   <script src="resource_types.js"></script>
